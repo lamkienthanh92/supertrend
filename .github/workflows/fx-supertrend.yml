@@ -1,0 +1,69 @@
+name: Supertrend H1 (FX + Crypto)
+
+on:
+  schedule:
+    # Mỗi giờ, cả tuần (crypto chạy 24/7; FX tự bỏ qua khi đóng cửa cuối tuần).
+    - cron: "7 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "status = gửi bảng · alert = báo đổi màu · chat_id = lấy chat ID"
+        type: choice
+        default: status
+        options:
+          - status
+          - alert
+          - chat_id
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fx-supertrend
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Cài thư viện
+        run: pip install -r requirements.txt
+
+      - name: Lấy trạng thái lần chạy trước
+        uses: actions/cache/restore@v6
+        with:
+          path: state.json
+          key: fxst-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fxst-state-
+
+      - name: Quét Supertrend và nhắn Telegram
+        env:
+          MODE: ${{ inputs.mode || 'alert' }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ATR_PERIOD: ${{ vars.ATR_PERIOD }}
+          MULTIPLIER: ${{ vars.MULTIPLIER }}
+          FX_ENABLED: ${{ vars.FX_ENABLED }}
+          PAIRS: ${{ vars.PAIRS }}
+          CRYPTO: ${{ vars.CRYPTO }}
+          CRYPTO_QUOTE: ${{ vars.CRYPTO_QUOTE }}
+          NOTIFY_NO_SIGNAL: ${{ vars.NOTIFY_NO_SIGNAL }}
+          SHOW_STRENGTH: ${{ vars.SHOW_STRENGTH }}
+          MAX_SIGNAL_AGE_HOURS: ${{ vars.MAX_SIGNAL_AGE_HOURS }}
+          DISPLAY_TZ: ${{ vars.DISPLAY_TZ }}
+        run: python run_once.py
+
+      - name: Lưu trạng thái cho lần sau
+        if: always() && hashFiles('state.json') != ''
+        uses: actions/cache/save@v6
+        with:
+          path: state.json
+          key: fxst-state-${{ github.run_id }}-${{ github.run_attempt }}
