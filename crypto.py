@@ -18,7 +18,7 @@ DEFAULT_COINS = ["BTC", "ETH", "BNB", "SOL", "XRP", "DOGE", "ADA", "LINK"]
 BINANCE_KLINES = "https://data-api.binance.vision/api/v3/klines"
 
 
-def fetch_binance(coin: str, quote: str = "USDT", limit: int = 500) -> pd.DataFrame:
+def fetch_binance(coin: str, quote: str = "USDT", limit: int = 1000) -> pd.DataFrame:
     r = requests.get(BINANCE_KLINES, timeout=20,
                      params={"symbol": f"{coin}{quote}", "interval": "1h", "limit": limit})
     if r.status_code != 200:
@@ -34,7 +34,7 @@ def fetch_binance(coin: str, quote: str = "USDT", limit: int = 500) -> pd.DataFr
 def fetch_yahoo(coin: str) -> pd.DataFrame:
     import yfinance as yf
 
-    df = yf.Ticker(f"{coin}-USD").history(interval="1h", period="30d")
+    df = yf.Ticker(f"{coin}-USD").history(interval="1h", period="60d")
     if df is None or df.empty:
         raise RuntimeError(f"{coin}-USD không có dữ liệu")
     df = df[["Open", "High", "Low", "Close"]].astype(float)
@@ -61,6 +61,7 @@ class CryptoResult:
     status: list[fx.PairStatus]
     sources: dict[str, str] = field(default_factory=dict)   # coin -> "Binance" / "Yahoo"
     errors: dict[str, str] = field(default_factory=dict)    # coin -> lỗi (khi cả 2 nguồn đều lỗi)
+    frames: dict[str, pd.DataFrame] = field(default_factory=dict)  # nến H1 đã đóng của từng cặp
 
 
 def scan(coins: list[str], quote: str = "USDT", atr_period: int = 10, multiplier: float = 3.0,
@@ -71,6 +72,7 @@ def scan(coins: list[str], quote: str = "USDT", atr_period: int = 10, multiplier
     status: list[fx.PairStatus] = []
     sources: dict[str, str] = {}
     errors: dict[str, str] = {}
+    frames: dict[str, pd.DataFrame] = {}
     last_bars = []
 
     for coin in coins:
@@ -110,8 +112,9 @@ def scan(coins: list[str], quote: str = "USDT", atr_period: int = 10, multiplier
         status.append(fx.PairStatus(pair, int(d.iloc[-1]), float(closes.iloc[-1]), float(st["line"].iloc[-1]),
                                     since, last_flip, chg))
         last_bars.append(df.index[-1])
+        frames[pair] = df
 
     if not status:
         raise RuntimeError("không lấy được coin nào (" + "; ".join(f"{c}: {e}" for c, e in errors.items())[:400] + ")")
     flips.sort(key=lambda f: (f.bar_start, -f.direction, f.pair))
-    return CryptoResult(max(last_bars), flips, status, sources, errors)
+    return CryptoResult(max(last_bars), flips, status, sources, errors, frames)

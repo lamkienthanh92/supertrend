@@ -6,7 +6,12 @@ GitHub tự chạy bot **mỗi giờ, cả tuần**. Mỗi lần chạy, bot là
    - **FX:** tải 7 cặp USD từ Yahoo Finance rồi tự tính ra đủ 28 cặp. Cuối tuần FX đóng cửa nên bot tự bỏ qua phần này.
    - **Crypto:** tải nến H1 của các coin so với USDT từ Binance (mặc định BTC, ETH, BNB, SOL, XRP, DOGE, ADA, LINK). Crypto chạy 24/7.
 2. Tính Supertrend (10, 3) trên khung H1.
-3. Nếu nến H1 vừa đóng có cặp hoặc coin **đổi màu**, bot **nhắn Telegram** cho bạn. FX và crypto được báo thành 2 tin riêng.
+3. Nếu nến H1 vừa đóng có cặp hoặc coin **đổi màu**, và màu mới **cùng chiều với Supertrend H4**, bot **nhắn Telegram** cho bạn. FX và crypto được báo thành 2 tin riêng.
+   - H1 sang xanh mà H4 đang xanh, hoặc H1 sang đỏ mà H4 đang đỏ, thì bot báo.
+   - H1 đổi màu ngược chiều H4 thì bot bỏ qua và chỉ ghi vào nhật ký chạy.
+   - Nến H4 được gộp từ nến H1, theo cùng mốc giờ với TradingView:
+     - FX: bắt đầu lúc 17:00 giờ New York, tức 05:00 sáng giờ VN vào mùa đông.
+     - Crypto: bắt đầu lúc 00:00 UTC, tức 07:00 giờ VN.
 4. Lưu lại nến đã báo, để lần sau không báo trùng.
 
 Bạn không cần bật máy tính, không cần thuê VPS. Cài một lần (khoảng 10 phút, nên làm trên máy tính) là xong.
@@ -54,7 +59,7 @@ Muốn bot báo vào group: thêm bot vào group, gõ `/start` trong group, rồ
 
 ## Bước 5: Chạy thử
 
-**Actions → Supertrend H1 (FX + Crypto) → Run workflow → status**. Bot sẽ gửi 2 tin về Telegram: bảng màu Supertrend của 28 cặp FX và của các coin.
+**Actions → Supertrend H1 (FX + Crypto) → Run workflow → status**. Bot sẽ gửi 2 tin về Telegram: bảng FX và bảng crypto. Mỗi bảng chia theo màu H1 và H4: cùng xanh, cùng đỏ, hoặc ngược chiều.
 
 Thấy tin nhắn đó là xong. Từ giờ bot tự chạy mỗi giờ và chỉ nhắn khi có cặp đổi màu.
 
@@ -66,8 +71,11 @@ Vào **Settings → Secrets and variables → Actions → tab Variables → New 
 
 | Name | Mặc định | Ý nghĩa |
 |---|---|---|
-| `ATR_PERIOD` | 10 | Chu kỳ ATR |
-| `MULTIPLIER` | 3 | Hệ số Supertrend |
+| `ATR_PERIOD` | 10 | Chu kỳ ATR, nên để giống TradingView của bạn |
+| `MULTIPLIER` | 3 | Hệ số Supertrend (Factor trên TradingView), ví dụ `2` |
+| `H4_FILTER` | true | `false` = báo mọi lần H1 đổi màu, không cần cùng chiều H4 |
+| `H4_MODE` | live | `live`: so với H4 tính cả nến H4 đang chạy, giống nhìn TradingView khung H4 lúc nhận tin. `closed`: chỉ dùng nến H4 đã đóng, chắc chắn hơn nhưng chậm hơn |
+| `H4_ATR_PERIOD`, `H4_MULTIPLIER` | giống H1 | Chỉ đặt nếu khung H4 dùng thông số khác |
 | `PAIRS` | (cả 28 cặp) | Chỉ theo dõi một số cặp FX, ví dụ `EURUSD,GBPJPY,AUDCAD` |
 | `FX_ENABLED` | true | `false` = tắt phần FX, chỉ chạy crypto |
 | `CRYPTO` | BTC,ETH,BNB,SOL,XRP,DOGE,ADA,LINK | Danh sách coin, ví dụ `BTC,ETH,SOL,PEPE`. Ghi `off` để tắt crypto |

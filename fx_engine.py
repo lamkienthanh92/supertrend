@@ -37,7 +37,7 @@ LEGS: dict[str, tuple[str, bool]] = {
 
 SUB_INTERVAL = "5m"                 # khung dữ liệu tải về (Yahoo cho tối đa 60 ngày với 5m)
 SUB = pd.Timedelta(minutes=5)
-HISTORY_PERIOD = "30d"              # ~500 nến H1, đủ để ATR/Supertrend ổn định
+HISTORY_PERIOD = "59d"              # Yahoo cho nến 5m tối đa 60 ngày: ~1000 nến H1, ~250 nến H4
 BAR = pd.Timedelta(hours=1)         # khung tính Supertrend
 LATE_GRACE = pd.Timedelta(minutes=20)
 
@@ -188,6 +188,53 @@ def supertrend(df: pd.DataFrame, period: int = 10, multiplier: float = 3.0) -> p
         direction[i] = d
         line[i] = lower if d == 1 else upper
     return pd.DataFrame({"line": line, "direction": direction}, index=df.index)
+
+
+# --------------------------------------------------------------------------- #
+# 3b. Khung H4 (gộp từ nến H1)
+# --------------------------------------------------------------------------- #
+H4 = pd.Timedelta(hours=4)
+_OHLC = {"open": "first", "high": "max", "low": "min", "close": "last"}
+
+
+def _h4_frame_times(index: pd.DatetimeIndex, anchor: str):
+    """Giờ của từng nến H1 và giờ mở nến H4 chứa nó, cùng hệ giờ.
+
+    anchor="fx":  nến H4 bắt đầu lúc 17:00 giờ New York (giờ mở phiên FX, như TradingView/broker),
+                  tức 01, 05, 09, 13, 17, 21h New York, tự theo giờ mùa hè/mùa đông.
+    anchor="utc": nến H4 bắt đầu 00, 04, 08, 12, 16, 20h UTC (như Binance / TradingView crypto).
+    """
+    if anchor == "fx":
+        local = index.tz_convert("America/New_York").tz_localize(None)
+        return local, (local - pd.Timedelta(hours=1)).floor("4h") + pd.Timedelta(hours=1)
+    return index, index.floor("4h")
+
+
+def to_h4(h1: pd.DataFrame, anchor: str) -> tuple[pd.DataFrame, bool]:
+    """Gộp nến H1 thành H4. Trả về (bảng H4, nến H4 cuối đã đủ 4 giờ hay chưa)."""
+    times, keys = _h4_frame_times(h1.index, anchor)
+    h4 = h1[["open", "high", "low", "close"]].groupby(keys).agg(_OHLC)
+    complete = bool(times[-1] + BAR == keys[-1] + H4)
+    return h4, complete
+
+
+def h4_direction(h1: pd.DataFrame, upto: pd.Timestamp, atr_period: int, multiplier: float,
+                 anchor: str, mode: str = "live") -> int | None:
+    """Màu Supertrend H4 ngay lúc nến H1 (mở lúc `upto`) vừa đóng.
+
+    mode="live":   tính cả nến H4 đang chạy, giống nhìn biểu đồ H4 trên TradingView lúc đó.
+    mode="closed": chỉ dùng nến H4 đã đóng.
+    """
+    sub = h1.loc[:upto]
+    if sub.empty:
+        return None
+    h4, complete = to_h4(sub, anchor)
+    if mode == "closed" and not complete:
+        h4 = h4.iloc[:-1]
+    if len(h4) < atr_period * 3:
+        return None
+    d = supertrend(h4, atr_period, multiplier)["direction"].iloc[-1]
+    return int(d) if np.isfinite(d) else None
 
 
 # --------------------------------------------------------------------------- #
